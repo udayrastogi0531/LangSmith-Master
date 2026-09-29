@@ -10,7 +10,7 @@ prompt = PromptTemplate.from_template("{question}")
 
 # Groq Model
 model = ChatGroq(
-    model="llama-3.3-70b-versatile",   # or any Groq-supported model
+    model="qwen/qwen3.8-27b",   # or any Groq-supported model
     temperature=0
 )
 
