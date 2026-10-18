@@ -1,3 +1,4 @@
+
 from langchain_groq import ChatGroq
 from langchain_core.tools import tool
 import requests
@@ -40,7 +41,7 @@ def get_weather_data(city: str) -> dict:
     return {"error": str(e)}
 
 
-llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0)
+llm = ChatGroq(model="openai/gpt-oss-120b", temperature=0)  # llama-3.3-70b-versatile not available
 
 
 # Step 2: Pull the ReAct prompt from LangChain Hub

@@ -1,5 +1,4 @@
 
-# pip install -U langchain langchain-community langchain-groq langchain-huggingface faiss-cpu pypdf python-dotenv langsmith sentence-transformers
 
 import os
 from dotenv import load_dotenv
@@ -20,8 +19,8 @@ from langchain_core.output_parsers import StrOutputParser
 # LANGCHAIN_API_KEY=...
 # LANGCHAIN_PROJECT=pdf_rag_demo
 
-os.environ['LANGCHAIN_PROJECT'] = 'RAG Chatbot'
 load_dotenv()
+os.environ['LANGCHAIN_PROJECT'] = 'RAG Chatbot'
 
 PDF_PATH = "islr.pdf"  # change to your file
 
@@ -44,8 +43,8 @@ def split_documents(docs, chunk_size=1000, chunk_overlap=150):
 # @traceable(name="build_vectorstore",tags =['embedding','vectorstore'],metadata=('embedding-model'=>'sentence-transformers/all-MiniLM-L6-v2',dimensions ))
 def build_vectorstore(splits):
     emb = HuggingFaceEmbeddings(
-        model_name="sentence-transformers/all-MiniLM-L6-v2"
-    )
+    model_name="sentence-transformers/all-MiniLM-L6-v2"
+)
 
     vs = FAISS.from_documents(
         documents=splits,
@@ -58,14 +57,19 @@ def build_vectorstore(splits):
 # You can also trace a “setup” umbrella span if you want:
 @traceable(name="setup_pipeline")
 def setup_pipeline(pdf_path: str):
+    print(f"Loading '{pdf_path}'...")
     docs = load_pdf(pdf_path)
+    print(f"Loaded {len(docs)} pages. Splitting into chunks...")
     splits = split_documents(docs)
+    print(f"Created {len(splits)} chunks. Building vectorstore...")
     vs = build_vectorstore(splits)
+    print("Vectorstore ready!")
     return vs
-    # o/p main retriever 
 
 
 # ---------- pipeline ----------
+ 
+
 llm = ChatGroq(
     model="openai/gpt-oss-120b",
     temperature=0
@@ -82,33 +86,36 @@ def format_docs(docs):
     return "\n\n".join(d.page_content for d in docs)
 
 
-# Build the index under traced setup
-vectorstore = setup_pipeline(PDF_PATH)
-retriever = vectorstore.as_retriever(
-    search_type="similarity",
-    search_kwargs={"k": 4}
-)
+if __name__ == "__main__":
+    # Build the index under traced setup
+    vectorstore = setup_pipeline(PDF_PATH)
+    retriever = vectorstore.as_retriever(
+        search_type="similarity",
+        search_kwargs={"k": 4}
+    )
 
+    parallel = RunnableParallel({
+        "context": retriever | RunnableLambda(format_docs),
+        "question": RunnablePassthrough(),
+    })
 
-parallel = RunnableParallel({
-    "context": retriever | RunnableLambda(format_docs),
-    "question": RunnablePassthrough(),
-})
+    chain = parallel | prompt | llm | StrOutputParser()
 
+    # ---------- run a query (also traced) ----------
+    print("\nPDF RAG ready. Ask a question (press Enter for default, or Ctrl+C to exit).")
+    try:
+        q = input("\nQ: ").strip()
+    except (KeyboardInterrupt, EOFError):
+        print("\nExiting.")
+        exit(0)
 
-chain = parallel | prompt | llm | StrOutputParser()
+    if not q:
+        q = "What is statistical learning?"
+        print(f"Using default question: '{q}'")
 
+    config = {
+        "run_name": "pdf_rag_query"
+    }
 
-# ---------- run a query (also traced) ----------
-print("PDF RAG ready. Ask a question (or Ctrl+C to exit).")
-q = input("\nQ: ").strip()
-
-
-# Give the visible run name + tags/metadata so it’s easy to find:
-config = {
-    "run_name": "pdf_rag_query"
-}
-
-
-ans = chain.invoke(q, config=config)
-print("\nA:", ans)
+    ans = chain.invoke(q, config=config)
+    print("\nA:", ans)

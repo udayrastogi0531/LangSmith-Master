@@ -1,4 +1,4 @@
-# pip install -U langchain langchain-community langchain-groq langchain-huggingface faiss-cpu pypdf python-dotenv langsmith sentence-transformers
+
 
 import os
 import json
@@ -67,19 +67,25 @@ def _index_key(pdf_path: str, chunk_size: int, chunk_overlap: int, embed_model_n
 # ----------------- explicitly traced load/build runs -----------------
 @traceable(name="load_index", tags=["index"])
 def load_index_run(index_dir: Path, embed_model_name: str):
+    print(f"Loading cached FAISS index from '{index_dir}'...")
     emb = HuggingFaceEmbeddings(
         model_name=embed_model_name
     )
-    return FAISS.load_local(
+    vs = FAISS.load_local(
         str(index_dir),
         emb,
         allow_dangerous_deserialization=True
     )
+    print("Cached index loaded successfully!")
+    return vs
 
 @traceable(name="build_index", tags=["index"])
 def build_index_run(pdf_path: str, index_dir: Path, chunk_size: int, chunk_overlap: int, embed_model_name: str):
+    print(f"Building new FAISS index for '{pdf_path}'...")
     docs = load_pdf(pdf_path)  # child
+    print(f"Loaded {len(docs)} pages. Splitting into chunks...")
     splits = split_documents(docs, chunk_size=chunk_size, chunk_overlap=chunk_overlap)  # child
+    print(f"Created {len(splits)} chunks. Generating embeddings...")
     vs = build_vectorstore(splits, embed_model_name)  # child
     index_dir.mkdir(parents=True, exist_ok=True)
     vs.save_local(str(index_dir))
@@ -89,6 +95,7 @@ def build_index_run(pdf_path: str, index_dir: Path, chunk_size: int, chunk_overl
         "chunk_overlap": chunk_overlap,
         "embedding_model": embed_model_name,
     }, indent=2))
+    print(f"Index built and cached to '{index_dir}'!")
     return vs
 
 # ----------------- dispatcher (not traced) -----------------
@@ -156,7 +163,23 @@ def setup_pipeline_and_query(
 
 # ----------------- CLI -----------------
 if __name__ == "__main__":
-    print("PDF RAG ready. Ask a question (or Ctrl+C to exit).")
-    q = input("\nQ: ").strip()
+    print("=" * 60)
+    print("PDF RAG System Ready!")
+    print("Ask a question, press Enter for default question, or Ctrl+C to exit.")
+    print("=" * 60)
+    try:
+        q = input("\nEnter your question: ").strip()
+    except (KeyboardInterrupt, EOFError):
+        print("\nExiting.")
+        exit(0)
+
+    if not q:
+        q = "What is statistical learning?"
+        print(f"No question entered. Using default: '{q}'")
+
+    print("\nRetrieving context and generating answer...")
     ans = setup_pipeline_and_query(PDF_PATH, q)
-    print("\nA:", ans)
+    print("\n" + "=" * 60)
+    print("ANSWER:")
+    print("=" * 60)
+    print(ans)
