@@ -1,4 +1,4 @@
-
+import os
 from langchain_groq import ChatGroq
 from langchain_core.tools import tool
 import requests
@@ -7,42 +7,27 @@ from langchain.agents import create_react_agent, AgentExecutor
 from langchain import hub
 from dotenv import load_dotenv
 
+os.environ ['LANGCHAIN_PROJECT'] = 'ReAct Agent'
+
 load_dotenv()
 
 search_tool = DuckDuckGoSearchRun()
 
 @tool
-def get_weather_data(city: str) -> dict:
+def get_weather_data(city: str) -> str:
   """
-  This function fetches the current weather data for a given city name.
+  This function fetches the current weather data for a given city
   """
-  try:
-    # 1. Geocoding lookup to get latitude and longitude
-    geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city}&count=1&language=en&format=json"
-    geo_res = requests.get(geo_url).json()
-    if not geo_res.get("results"):
-        return {"error": f"City '{city}' not found."}
-        
-    lat = geo_res["results"][0]["latitude"]
-    lon = geo_res["results"][0]["longitude"]
-    
-    # 2. Get current weather for those coordinates
-    weather_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current_weather=true"
-    weather_res = requests.get(weather_url).json()
-    
-    current = weather_res.get("current_weather", {})
-    return {
-        "city": city,
-        "temperature_celsius": current.get("temperature"),
-        "windspeed_kmh": current.get("windspeed"),
-        "time": current.get("time")
-    }
-  except Exception as e:
-    return {"error": str(e)}
+  url = f'https://api.weatherstack.com/current?access_key=f07d9636974c4120025fadf60678771b&query={city}'
 
+  response = requests.get(url)
 
-llm = ChatGroq(model="openai/gpt-oss-120b", temperature=0)  # llama-3.3-70b-versatile not available
+  return response.json()
 
+llm = ChatGroq(
+    model="qwen/qwen3.8-27b",
+    temperature=0,
+)
 
 # Step 2: Pull the ReAct prompt from LangChain Hub
 prompt = hub.pull("hwchase17/react")  # pulls the standard ReAct agent prompt
@@ -67,7 +52,7 @@ agent_executor = AgentExecutor(
 # Identify the birthplace city of Kalpana Chawla (search) and give its current temperature.
 
 # Step 5: Invoke
-response = agent_executor.invoke({"input": "What is the current temp of gurgaon"})
+response = agent_executor.invoke({"input": "give me the New moive name release in 2026 in India in Month of October"})
 print(response)
 
 print(response['output'])

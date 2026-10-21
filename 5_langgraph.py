@@ -1,10 +1,7 @@
-
-import sys
+# pip install -U langgraph langchain-openai pydantic python-dotenv langsmith
+import os 
 import operator
-from typing import TypedDict, Annotated, List, Union
-
-if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+from typing import TypedDict, Annotated, List
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
@@ -15,13 +12,12 @@ from langgraph.graph import StateGraph, START, END
 
 # ---------- Setup ----------
 load_dotenv()
-model = ChatGroq(model="openai/gpt-oss-120b", temperature=0)  # llama-3.3-70b-versatile not available
-
+model = ChatGroq(model="openai/gpt-oss-120b", temperature=0)
 
 # ---------- Structured schema & model ----------
 class EvaluationSchema(BaseModel):
     feedback: str = Field(description="Detailed feedback for the essay")
-    score: float = Field(description="Score out of 10 (can be decimal e.g. 7.5 or integer e.g. 8)", ge=0, le=10)
+    score: float = Field(description="Score out of 10", ge=0, le=10)
 
 structured_model = model.with_structured_output(EvaluationSchema)
 
@@ -52,10 +48,11 @@ class UPSCState(TypedDict, total=False):
     analysis_feedback: str
     clarity_feedback: str
     overall_feedback: str
-    individual_scores: Annotated[List[Union[int, float]], operator.add]  # merges parallel lists
+    individual_scores: Annotated[List[float], operator.add]  # merges parallel lists
     avg_score: float
 
 # ---------- Traced node functions ----------
+#///
 @traceable(name="evaluate_language_fn", tags=["dimension:language"], metadata={"dimension": "language"})
 def evaluate_language(state: UPSCState):
     prompt = (
@@ -124,7 +121,7 @@ if __name__ == "__main__":
             "tags": ["essay", "langgraph", "evaluation"],
             "metadata": {
                 "essay_length": len(essay2),
-                "model": "openai/gpt-oss-120b",
+                "model": "gpt-4o-mini",
                 "dimensions": ["language", "analysis", "clarity"],
             },
         },
